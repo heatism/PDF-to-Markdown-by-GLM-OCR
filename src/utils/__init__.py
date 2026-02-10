@@ -1,6 +1,6 @@
 """Utility modules."""
 
-from .config import AppConfig
+from .config import AppConfig, ProcessingMode, ModeParams, MODE_PRESETS
 from .exceptions import (
     PDFConverterError,
     PDFProcessingError,
@@ -12,6 +12,9 @@ from .exceptions import (
 
 __all__ = [
     "AppConfig",
+    "ProcessingMode",
+    "ModeParams",
+    "MODE_PRESETS",
     "PDFConverterError",
     "PDFProcessingError",
     "OCREngineError",

@@ -12,8 +12,6 @@ from ollama import Client
 
 from src.utils.exceptions import OCREngineError, OllamaConnectionError, ModelNotFoundError
 
-MAX_IMAGE_PIXELS = 4_000_000
-
 
 class OCREngine:
     """OCR processing using Ollama GLM-OCR model."""
@@ -24,15 +22,31 @@ class OCREngine:
         "Output only the Markdown content."
     )
 
-    def __init__(self, host: str = "http://localhost:11434", model: str = "glm-ocr"):
+    def __init__(
+        self,
+        host: str = "http://localhost:11434",
+        model: str = "glm-ocr",
+        max_image_pixels: int = 4_000_000,
+        image_format: str = "PNG",
+        jpeg_quality: int = 95,
+        resize_algorithm: str = "LANCZOS",
+    ):
         """Initialize OCR engine.
 
         Args:
             host: Ollama server URL
             model: Model name to use
+            max_image_pixels: Maximum number of pixels before resizing
+            image_format: Image format for encoding ("PNG" or "JPEG")
+            jpeg_quality: JPEG quality (1-100), only used when image_format is "JPEG"
+            resize_algorithm: PIL resize algorithm name ("LANCZOS" or "BILINEAR")
         """
         self.host = host
         self.model = model
+        self.max_image_pixels = max_image_pixels
+        self.image_format = image_format.upper()
+        self.jpeg_quality = jpeg_quality
+        self.resize_algorithm = getattr(Image, resize_algorithm.upper(), Image.LANCZOS)
         self._client: Optional[Client] = None
 
     @property
@@ -98,12 +112,12 @@ class OCREngine:
         """
         w, h = image.size
         total_pixels = w * h
-        if total_pixels <= MAX_IMAGE_PIXELS:
+        if total_pixels <= self.max_image_pixels:
             return image
-        scale = math.sqrt(MAX_IMAGE_PIXELS / total_pixels)
+        scale = math.sqrt(self.max_image_pixels / total_pixels)
         new_w = int(w * scale)
         new_h = int(h * scale)
-        return image.resize((new_w, new_h), Image.LANCZOS)
+        return image.resize((new_w, new_h), self.resize_algorithm)
 
     def _image_to_base64(self, image: Image.Image) -> str:
         """Convert PIL Image to base64 string.
@@ -116,7 +130,12 @@ class OCREngine:
         """
         image = self._resize_if_needed(image)
         buffer = io.BytesIO()
-        image.save(buffer, format="PNG")
+        if self.image_format == "JPEG":
+            if image.mode in ("RGBA", "LA", "P"):
+                image = image.convert("RGB")
+            image.save(buffer, format="JPEG", quality=self.jpeg_quality)
+        else:
+            image.save(buffer, format="PNG")
         buffer.seek(0)
         return base64.b64encode(buffer.read()).decode("utf-8")
 

@@ -185,11 +185,20 @@ class PDFToMarkdownApp(TkinterDnD.Tk if HAS_DND else ctk.CTk):
         try:
             self.after(0, lambda: self._progress_panel.set_status("Connecting to Ollama..."))
 
-            ocr = OCREngine(host=self._config.ollama_host, model=self._config.model_name)
+            mode_params = self._config.get_mode_params()
+
+            ocr = OCREngine(
+                host=self._config.ollama_host,
+                model=self._config.model_name,
+                max_image_pixels=mode_params.max_image_pixels,
+                image_format=mode_params.image_format,
+                jpeg_quality=mode_params.jpeg_quality,
+                resize_algorithm=mode_params.resize_algorithm,
+            )
             ocr.check_connection()
             ocr.check_model_available()
 
-            processor = PDFProcessor(dpi=self._config.dpi)
+            processor = PDFProcessor(dpi=mode_params.dpi)
 
             total_files = len(self._pdf_files)
             self.after(0, lambda: self._progress_panel.set_total_files(total_files))
@@ -216,7 +225,7 @@ class PDFToMarkdownApp(TkinterDnD.Tk if HAS_DND else ctk.CTk):
                     )
 
                     # Producer-Consumer pipeline with parallel OCR
-                    page_queue: queue.Queue = queue.Queue(maxsize=3)
+                    page_queue: queue.Queue = queue.Queue(maxsize=mode_params.queue_size)
                     progress_lock = threading.Lock()
                     completed_pages = [0]
 
@@ -232,8 +241,7 @@ class PDFToMarkdownApp(TkinterDnD.Tk if HAS_DND else ctk.CTk):
                     producer_thread.start()
 
                     # Consumer: pull from queue and submit to ThreadPoolExecutor
-                    max_workers = 2
-                    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                    with ThreadPoolExecutor(max_workers=mode_params.max_workers) as executor:
                         pending_futures: List[Future] = []
 
                         while True:
